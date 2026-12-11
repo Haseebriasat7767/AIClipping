@@ -20,8 +20,19 @@ def probe_video(path: Path) -> dict[str, Any]:
     )
     data = json.loads(result.stdout)
     duration = float(data.get("format", {}).get("duration", 0))
-    video_stream = next((s for s in data.get("streams", []) if s.get("codec_type") == "video"), {})
-    return {"duration_seconds": duration, "width": video_stream.get("width"), "height": video_stream.get("height")}
+    streams = data.get("streams", [])
+    video_stream = next((s for s in streams if s.get("codec_type") == "video"), None)
+    if not video_stream:
+        raise ValueError("The uploaded file does not contain a video stream.")
+    if duration <= 0:
+        raise ValueError("Could not read the video duration. Check that the file is complete and playable.")
+    width, height = video_stream.get("width"), video_stream.get("height")
+    if not width or not height:
+        raise ValueError("Could not read the video dimensions.")
+    return {
+        "duration_seconds": duration, "width": width, "height": height,
+        "has_audio": any(s.get("codec_type") == "audio" for s in streams),
+    }
 
 
 def detect_scenes(path: Path, threshold: float = 27.0, min_scene_seconds: float = 2.0) -> list[dict[str, float]]:
