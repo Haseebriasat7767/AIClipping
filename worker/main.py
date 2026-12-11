@@ -86,11 +86,22 @@ def _run_job(job_id: str, options: ProcessOptions) -> None:
 
 @app.get("/health")
 def health():
+    ffmpeg = shutil.which("ffmpeg")
+    subtitle_filter_available = False
+    if ffmpeg:
+        try:
+            filters = __import__("subprocess").run(
+                [ffmpeg, "-hide_banner", "-filters"], capture_output=True, text=True, timeout=8,
+            )
+            subtitle_filter_available = filters.returncode == 0 and " subtitles " in filters.stdout
+        except Exception:
+            subtitle_filter_available = False
     return {
         "status": "ok",
         "worker": "local",
-        "ffmpeg_available": shutil.which("ffmpeg") is not None,
+        "ffmpeg_available": ffmpeg is not None,
         "ffprobe_available": shutil.which("ffprobe") is not None,
+        "subtitle_filter_available": subtitle_filter_available,
     }
 
 
