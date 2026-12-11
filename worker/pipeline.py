@@ -50,7 +50,17 @@ def process_video(source: Path, job_dir: Path, max_clips: int = 5, min_seconds: 
     transcript = transcription["segments"]
 
     candidates = []
-    for scene in analysis["scenes"]:
+    scenes = analysis["scenes"]
+    if not scenes and analysis["metadata"]["duration_seconds"] >= min_seconds:
+        total = analysis["metadata"]["duration_seconds"]
+        fallback_window = min(max_seconds, total)
+        fallback_stride = max(min_seconds, int(fallback_window * 0.65))
+        scenes = [
+            {"start": float(start), "end": float(min(total, start + fallback_window)),
+             "duration": float(min(fallback_window, total - start))}
+            for start in range(0, max(1, int(total - min_seconds) + 1), fallback_stride)
+        ]
+    for scene in scenes:
         duration = scene["duration"]
         if duration < min_seconds:
             continue
