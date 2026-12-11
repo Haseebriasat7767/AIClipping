@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import subprocess
 import uuid
 from pathlib import Path
 from typing import Any
@@ -90,7 +91,7 @@ def health():
     subtitle_filter_available = False
     if ffmpeg:
         try:
-            filters = __import__("subprocess").run(
+            filters = subprocess.run(
                 [ffmpeg, "-hide_banner", "-filters"], capture_output=True, text=True, timeout=8,
             )
             subtitle_filter_available = filters.returncode == 0 and " subtitles " in filters.stdout
