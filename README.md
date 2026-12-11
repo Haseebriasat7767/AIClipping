@@ -21,7 +21,7 @@ A local-first video clipping studio: identify promising moments in authorized lo
 See [worker setup and API details](worker/README.md).
 
 ## Current implementation status
-- Local upload API and job status: implemented.
+- Local upload API, job status and stage-level processing progress: implemented.
 - Local scene detection and streamed audio-energy analysis: implemented.
 - Local Urdu transcription and clip-synced SRT generation: implemented.
 - Heuristic highlight ranking combines scene boundaries, Urdu speech density, hook words and audio energy; it is an initial baseline, not a trained semantic model.
