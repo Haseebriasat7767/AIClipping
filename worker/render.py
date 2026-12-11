@@ -24,7 +24,7 @@ def render_vertical_clip(
     filters = [f"scale={width}:{height}:force_original_aspect_ratio=increase", f"crop={width}:{height}"]
     if subtitles and subtitles.exists():
         escaped = str(subtitles.resolve()).replace("\\", "/").replace(":", "\\:").replace("'", "\\'")
-        filters.append(f"subtitles='{escaped}':force_style='FontSize=18,Outline=2,Shadow=1,Alignment=2,MarginV=120'")
+        filters.append(f"subtitles='{escaped}':force_style='FontSize=42,Outline=3,Shadow=1,Alignment=2,MarginV=120'")
     command = [
         "ffmpeg", "-y", "-ss", str(start), "-i", str(source), "-t", str(end-start),
         "-vf", ",".join(filters), "-c:v", "libx264", "-preset", "veryfast",
