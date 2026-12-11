@@ -55,11 +55,21 @@ def process_video(source: Path, job_dir: Path, max_clips: int = 5, min_seconds: 
     report(8, "scene_analysis")
     analysis = analyze_video(source)
     report(28, "urdu_transcription")
-    transcription = transcribe_urdu(
-        source, job_dir / "transcript",
-        model_size=os.getenv("WHISPER_MODEL_SIZE", "small"),
-        device=os.getenv("WHISPER_DEVICE", "cpu"),
-    )
+    if analysis["metadata"].get("has_audio", True):
+        transcription = transcribe_urdu(
+            source, job_dir / "transcript",
+            model_size=os.getenv("WHISPER_MODEL_SIZE", "small"),
+            device=os.getenv("WHISPER_DEVICE", "cpu"),
+        )
+    else:
+        subtitle_dir = job_dir / "transcript"
+        subtitle_dir.mkdir(parents=True, exist_ok=True)
+        empty_srt = subtitle_dir / "urdu_subtitles.srt"
+        empty_srt.write_text("", encoding="utf-8-sig")
+        transcription = {
+            "language": "und", "language_probability": 0.0,
+            "segments": [], "srt_path": str(empty_srt), "segment_count": 0,
+        }
     transcript = transcription["segments"]
     report(52, "audio_analysis")
     audio_windows = analyze_audio_energy(source)
