@@ -10,6 +10,7 @@ from typing import Any
 from fastapi import BackgroundTasks, FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
+from dotenv import load_dotenv
 from pydantic import BaseModel, HttpUrl
 
 from worker.pipeline import process_video
@@ -18,6 +19,7 @@ ROOT = Path(__file__).resolve().parent
 DATA = ROOT / "data"
 UPLOADS = DATA / "uploads"
 OUTPUTS = ROOT / "outputs"
+load_dotenv(ROOT.parent / ".env")
 for folder in (UPLOADS, OUTPUTS):
     folder.mkdir(parents=True, exist_ok=True)
 
