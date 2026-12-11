@@ -9,17 +9,8 @@ from typing import Any
 from scenedetect import ContentDetector, open_video, SceneManager
 
 
-def probe_video(path: Path) -> dict[str, Any]:
-    ffprobe = shutil.which("ffprobe")
-    if not ffprobe:
-        raise RuntimeError("ffprobe is required. Install FFmpeg and ensure ffprobe is on PATH.")
-    result = subprocess.run(
-        [ffprobe, "-v", "error", "-show_entries", "format=duration:stream=width,height,codec_type",
-         "-of", "json", str(path)],
-        capture_output=True, text=True, check=True,
-    )
-    data = json.loads(result.stdout)
-    duration = float(data.get("format", {}).get("duration", 0))
+def _metadata_from_probe(data: dict[str, Any]) -> dict[str, Any]:
+    duration = float(data.get("format", {}).get("duration") or 0)
     streams = data.get("streams", [])
     video_stream = next((s for s in streams if s.get("codec_type") == "video"), None)
     if not video_stream:
@@ -33,6 +24,18 @@ def probe_video(path: Path) -> dict[str, Any]:
         "duration_seconds": duration, "width": width, "height": height,
         "has_audio": any(s.get("codec_type") == "audio" for s in streams),
     }
+
+
+def probe_video(path: Path) -> dict[str, Any]:
+    ffprobe = shutil.which("ffprobe")
+    if not ffprobe:
+        raise RuntimeError("ffprobe is required. Install FFmpeg and ensure ffprobe is on PATH.")
+    result = subprocess.run(
+        [ffprobe, "-v", "error", "-show_entries", "format=duration:stream=width,height,codec_type",
+         "-of", "json", str(path)],
+        capture_output=True, text=True, check=True,
+    )
+    return _metadata_from_probe(json.loads(result.stdout))
 
 
 def detect_scenes(path: Path, threshold: float = 27.0, min_scene_seconds: float = 2.0) -> list[dict[str, float]]:
