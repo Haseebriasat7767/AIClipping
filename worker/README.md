@@ -6,7 +6,7 @@ The heavy video pipeline runs on the user's computer. Vercel is intended for the
 - Python 3.12
 - FFmpeg (including ffprobe) installed and available on PATH
 - 8 GB RAM recommended; more memory/GPU improves transcription speed
-- Optional NVIDIA GPU; CPU mode is supported but slower
+- Optional NVIDIA GPU; CPU mode is supported but slower. Set `WHISPER_DEVICE=cuda` to request CUDA and `WHISPER_MODEL_SIZE=medium` (or another Faster-Whisper model size) to change the local model.
 
 ## Setup
 From the repository root:
