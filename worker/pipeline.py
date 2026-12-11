@@ -1,0 +1,83 @@
+from __future__ import annotations
+
+import json
+import re
+import traceback
+from pathlib import Path
+from typing import Any
+
+from worker.analysis import analyze_video
+from worker.render import make_thumbnail, render_vertical_clip
+from worker.transcription import transcribe_urdu
+
+# Transparent baseline ranking terms. This is not a claim of human-level semantic understanding.
+HOOK_TERMS = ("کیوں", "کیسے", "کیا", "نہیں", "محبت", "قتل", "راز", "سچ", "دھوکہ", "قسم", "واپس", "انتظار", "کیونکہ")
+
+
+def _score_candidate(scene: dict[str, float], transcript: list[dict[str, Any]]) -> tuple[float, str]:
+    start, end = scene["start"], scene["end"]
+    text = " ".join(s["text"] for s in transcript if s["start"] < end and s["end"] > start)
+    words = text.split()
+    hook_hits = sum(text.count(term) for term in HOOK_TERMS)
+    speech_density = min(len(words) / max(scene["duration"], 1), 3.0)
+    duration_fit = 1.0 if 15 <= scene["duration"] <= 75 else 0.55
+    score = duration_fit * 2 + min(speech_density, 2) + min(hook_hits, 4) * 0.6
+    reason = "Urdu dialogue density and locally detected hook words" if text else "Visual scene boundary and duration only"
+    return round(score, 3), reason
+
+
+def process_video(source: Path, job_dir: Path, max_clips: int = 5, min_seconds: int = 15, max_seconds: int = 75) -> dict[str, Any]:
+    job_dir.mkdir(parents=True, exist_ok=True)
+    analysis = analyze_video(source)
+    transcription = transcribe_urdu(source, job_dir / "transcript")
+    transcript = transcription["segments"]
+
+    candidates = []
+    for scene in analysis["scenes"]:
+        duration = scene["duration"]
+        if duration < min_seconds:
+            continue
+        # Keep clips concise; very long scenes are trimmed to max_seconds.
+        end = min(scene["end"], scene["start"] + max_seconds)
+        adjusted = {**scene, "end": end, "duration": round(end - scene["start"], 3)}
+        score, reason = _score_candidate(adjusted, transcript)
+        candidates.append({**adjusted, "score": score, "reason": reason})
+    candidates.sort(key=lambda item: item["score"], reverse=True)
+
+    outputs = []
+    for index, candidate in enumerate(candidates[:max_clips], 1):
+        clip_name = f"clip_{index:02}.mp4"
+        clip_path = job_dir / clip_name
+        render_vertical_clip(source, candidate["start"], candidate["end"], clip_path,
+                             Path(transcription["srt_path"]))
+        thumb_path = job_dir / f"clip_{index:02}_thumbnail.jpg"
+        make_thumbnail(clip_path, min(3.0, candidate["duration"] / 3), thumb_path)
+        outputs.append({
+            "clip_id": index,
+            "filename": clip_name,
+            "thumbnail": thumb_path.name,
+            "start": candidate["start"],
+            "end": candidate["end"],
+            "duration": candidate["duration"],
+            "score": candidate["score"],
+            "reason": candidate["reason"],
+        })
+    result = {
+        "source": source.name,
+        "metadata": analysis["metadata"],
+        "scene_count": analysis["scene_count"],
+        "transcription": {
+            "language": transcription["language"],
+            "language_probability": transcription["language_probability"],
+            "segment_count": transcription["segment_count"],
+            "subtitle_file": "transcript/urdu_subtitles.srt",
+        },
+        "clips": outputs,
+        "notes": [
+            "All processing ran locally with open-source tools; no external AI inference API was called.",
+            "Highlight ranking is a heuristic baseline using scene boundaries, Urdu speech density and a small hook-word list.",
+            "Vertical center-cropping may trim edge content or source branding; review each preview before publishing.",
+        ],
+    }
+    (job_dir / "result.json").write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
+    return result
