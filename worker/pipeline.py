@@ -46,16 +46,24 @@ def _write_clip_srt(segments: list[dict[str, Any]], start: float, end: float, ou
             handle.write(f"{index}\n{_srt_stamp(left)} --> {_srt_stamp(right)}\n{text}\n\n")
 
 
-def process_video(source: Path, job_dir: Path, max_clips: int = 5, min_seconds: int = 15, max_seconds: int = 75) -> dict[str, Any]:
+def process_video(source: Path, job_dir: Path, max_clips: int = 5, min_seconds: int = 15, max_seconds: int = 75, progress_callback=None) -> dict[str, Any]:
+    def report(progress: int, stage: str) -> None:
+        if progress_callback:
+            progress_callback(progress, stage)
+
     job_dir.mkdir(parents=True, exist_ok=True)
+    report(8, "scene_analysis")
     analysis = analyze_video(source)
+    report(28, "urdu_transcription")
     transcription = transcribe_urdu(
         source, job_dir / "transcript",
         model_size=os.getenv("WHISPER_MODEL_SIZE", "small"),
         device=os.getenv("WHISPER_DEVICE", "cpu"),
     )
     transcript = transcription["segments"]
+    report(52, "audio_analysis")
     audio_windows = analyze_audio_energy(source)
+    report(62, "highlight_ranking")
 
     candidates = []
     scenes = analysis["scenes"]
@@ -91,7 +99,9 @@ def process_video(source: Path, job_dir: Path, max_clips: int = 5, min_seconds: 
     candidates.sort(key=lambda item: item["score"], reverse=True)
 
     outputs = []
-    for index, candidate in enumerate(candidates[:max_clips], 1):
+    selected = candidates[:max_clips]
+    for index, candidate in enumerate(selected, 1):
+        report(65 + int(30 * (index - 1) / max(len(selected), 1)), f"rendering_clip_{index}_of_{len(selected)}")
         clip_name = f"clip_{index:02}.mp4"
         clip_path = job_dir / clip_name
         clip_srt = job_dir / f"clip_{index:02}.srt"
@@ -109,6 +119,7 @@ def process_video(source: Path, job_dir: Path, max_clips: int = 5, min_seconds: 
             "score": candidate["score"],
             "reason": candidate["reason"],
         })
+    report(97, "saving_results")
     result = {
         "source": source.name,
         "metadata": analysis["metadata"],
@@ -123,7 +134,7 @@ def process_video(source: Path, job_dir: Path, max_clips: int = 5, min_seconds: 
         "notes": [
             "All processing ran locally with open-source tools; no external AI inference API was called.",
             "Highlight ranking is a local heuristic using scene boundaries, Urdu speech density, Urdu hook words and audio energy; it is not a trained semantic model.",
-            "Vertical center-cropping may trim edge content or source branding; review each preview before publishing.",
+            "The full source frame is centered over a blurred 9:16 background to help preserve on-screen branding; review each preview before publishing.",
         ],
     }
     (job_dir / "result.json").write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
