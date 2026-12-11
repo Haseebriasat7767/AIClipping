@@ -22,9 +22,9 @@ See [worker setup and API details](worker/README.md).
 
 ## Current implementation status
 - Local upload API and job status: implemented.
-- Local scene detection: implemented.
-- Local Urdu transcription and SRT generation: implemented.
-- Heuristic highlight ranking: implemented as an initial baseline, not a trained semantic model.
+- Local scene detection and streamed audio-energy analysis: implemented.
+- Local Urdu transcription and clip-synced SRT generation: implemented.
+- Heuristic highlight ranking combines scene boundaries, Urdu speech density, hook words and audio energy; it is an initial baseline, not a trained semantic model.
 - Vertical MP4 rendering, subtitle burn-in and source-frame thumbnails: implemented.
 - Next.js dashboard: initial functional UI implemented.
 - Automated CI: configured; actual GitHub Actions results must be checked before calling the build verified.
