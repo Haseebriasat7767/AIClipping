@@ -1,15 +1,18 @@
 from __future__ import annotations
 
+import json
 import os
 import shutil
-import subprocess
 import uuid
 from pathlib import Path
-from typing import Optional
+from typing import Any
 
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import BackgroundTasks, FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, HttpUrl
+
+from worker.pipeline import process_video
 
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / "data"
@@ -18,10 +21,10 @@ OUTPUTS = ROOT / "outputs"
 for folder in (UPLOADS, OUTPUTS):
     folder.mkdir(parents=True, exist_ok=True)
 
-app = FastAPI(title="AIClipping Local Worker", version="0.1.0")
+app = FastAPI(title="AIClipping Local Worker", version="0.2.0")
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=os.getenv("AIClIPPING_ALLOWED_ORIGINS", "http://localhost:3000").split(","),
+    allow_origins=os.getenv("AICLIPPING_ALLOWED_ORIGINS", "http://localhost:3000").split(","),
     allow_credentials=False,
     allow_methods=["GET", "POST"],
     allow_headers=["*"],
@@ -32,26 +35,64 @@ class UrlJob(BaseModel):
     url: HttpUrl
 
 
+class ProcessOptions(BaseModel):
+    max_clips: int = 5
+    min_seconds: int = 15
+    max_seconds: int = 75
+
+
+def _source_for(job_id: str) -> Path:
+    if not job_id.isalnum() or len(job_id) != 32:
+        raise HTTPException(status_code=400, detail="Invalid job ID.")
+    candidates = list(UPLOADS.glob(f"{job_id}.*"))
+    if not candidates:
+        raise HTTPException(status_code=404, detail="Uploaded source not found.")
+    return candidates[0]
+
+
+def _state_path(job_id: str) -> Path:
+    return OUTPUTS / job_id / "status.json"
+
+
+def _write_state(job_id: str, payload: dict[str, Any]) -> None:
+    folder = OUTPUTS / job_id
+    folder.mkdir(parents=True, exist_ok=True)
+    _state_path(job_id).write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def _run_job(job_id: str, options: ProcessOptions) -> None:
+    try:
+        _write_state(job_id, {"job_id": job_id, "status": "processing", "progress": 5, "stage": "analysis"})
+        source = _source_for(job_id)
+        result = process_video(
+            source, OUTPUTS / job_id,
+            max_clips=max(1, min(options.max_clips, 20)),
+            min_seconds=max(5, min(options.min_seconds, 180)),
+            max_seconds=max(10, min(options.max_seconds, 180)),
+        )
+        _write_state(job_id, {"job_id": job_id, "status": "completed", "progress": 100, "stage": "complete", "result": result})
+    except Exception as exc:
+        _write_state(job_id, {"job_id": job_id, "status": "failed", "progress": 100, "error": str(exc)})
+
+
 @app.get("/health")
 def health():
     return {
         "status": "ok",
         "worker": "local",
         "ffmpeg_available": shutil.which("ffmpeg") is not None,
-        "yt_dlp_available": shutil.which("yt-dlp") is not None,
+        "ffprobe_available": shutil.which("ffprobe") is not None,
     }
 
 
 @app.post("/jobs/from-url")
 def create_url_job(payload: UrlJob):
-    # URL ingestion is intentionally not implemented until rights/access checks
-    # and a safe local download workflow are in place.
     host = payload.url.host.lower()
     if host not in {"youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be"}:
         raise HTTPException(status_code=400, detail="Only YouTube URLs are currently supported.")
     raise HTTPException(
         status_code=501,
-        detail="URL ingestion is not enabled yet. Use an authorized local video upload for the current MVP.",
+        detail="URL ingestion is not enabled yet. Upload a video file you own or are authorized to edit.",
     )
 
 
@@ -75,13 +116,47 @@ async def upload_video(file: UploadFile = File(...)):
                 out.write(chunk)
     finally:
         await file.close()
+    _write_state(job_id, {"job_id": job_id, "status": "uploaded", "progress": 0, "source": destination.name})
     return {"job_id": job_id, "filename": file.filename, "bytes": size, "status": "uploaded"}
+
+
+@app.post("/jobs/{job_id}/process")
+def start_processing(job_id: str, background: BackgroundTasks, options: ProcessOptions = ProcessOptions()):
+    _source_for(job_id)
+    state = _state_path(job_id)
+    if state.exists():
+        current = json.loads(state.read_text(encoding="utf-8"))
+        if current.get("status") == "processing":
+            raise HTTPException(status_code=409, detail="This job is already processing.")
+    _write_state(job_id, {"job_id": job_id, "status": "queued", "progress": 1, "stage": "queued"})
+    background.add_task(_run_job, job_id, options)
+    return {"job_id": job_id, "status": "queued"}
 
 
 @app.get("/jobs/{job_id}")
 def get_job(job_id: str):
-    # Persistent job state and progress reporting are added with the processing pipeline.
-    candidates = list(UPLOADS.glob(f"{job_id}.*"))
-    if not candidates:
-        raise HTTPException(status_code=404, detail="Job or uploaded source not found.")
-    return {"job_id": job_id, "status": "uploaded", "source": candidates[0].name}
+    _source_for(job_id)
+    state = _state_path(job_id)
+    if not state.exists():
+        return {"job_id": job_id, "status": "uploaded", "progress": 0}
+    return json.loads(state.read_text(encoding="utf-8"))
+
+
+@app.get("/jobs/{job_id}/files/{filename}")
+def get_output_file(job_id: str, filename: str):
+    if not job_id.isalnum() or len(job_id) != 32 or Path(filename).name != filename:
+        raise HTTPException(status_code=400, detail="Invalid file path.")
+    target = OUTPUTS / job_id / filename
+    if not target.is_file():
+        raise HTTPException(status_code=404, detail="Output file not found.")
+    return FileResponse(target, filename=filename)
+
+
+@app.get("/jobs/{job_id}/result")
+def get_result(job_id: str):
+    if not job_id.isalnum() or len(job_id) != 32:
+        raise HTTPException(status_code=400, detail="Invalid job ID.")
+    target = OUTPUTS / job_id / "result.json"
+    if not target.is_file():
+        raise HTTPException(status_code=404, detail="Result is not ready.")
+    return json.loads(target.read_text(encoding="utf-8"))
