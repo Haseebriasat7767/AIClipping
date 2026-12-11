@@ -47,7 +47,8 @@ def _write_clip_srt(segments: list[dict[str, Any]], start: float, end: float, ou
 def process_video(source: Path, job_dir: Path, max_clips: int = 5, min_seconds: int = 15, max_seconds: int = 75) -> dict[str, Any]:
     job_dir.mkdir(parents=True, exist_ok=True)
     analysis = analyze_video(source)
-    transcription = transcribe_urdu(\n        source, job_dir / "transcript",\n        model_size=os.getenv("WHISPER_MODEL_SIZE", "small"),\n        device=os.getenv("WHISPER_DEVICE", "cpu"),\n    )
+    transcription = transcribe_urdu(
+        source, job_dir / "transcript",\n        model_size=os.getenv("WHISPER_MODEL_SIZE", "small"),\n        device=os.getenv("WHISPER_DEVICE", "cpu"),\n    )
     transcript = transcription["segments"]
 
     candidates = []
