@@ -30,10 +30,26 @@ export default function Home() {
       const response = await fetch(`${worker}/health`);
       if (!response.ok) throw new Error("Worker unavailable");
       const health = await response.json();
-      setConnected(true);
-      setMessage(health.subtitle_filter_available
-        ? "Local worker connected · Urdu subtitle rendering available"
-        : "Worker connected, but this FFmpeg build may lack the subtitles/libass filter. Install an FFmpeg build with libass for burned-in Urdu captions.");
+      const checks = health.checks || {
+        ffmpeg: health.ffmpeg_available,
+        ffprobe: health.ffprobe_available,
+        subtitle_filter: health.subtitle_filter_available,
+        faster_whisper: health.faster_whisper_available,
+      };
+      const missing = Object.entries(checks).filter(([, available]) => !available).map(([name]) => name);
+      setConnected(Boolean(health.ready));
+      if (missing.length) {
+        const labels: Record<string, string> = {
+          ffmpeg: "FFmpeg", ffprobe: "FFprobe", subtitle_filter: "FFmpeg subtitles/libass",
+          faster_whisper: "Faster-Whisper",
+        };
+        setMessage("Worker found, but setup is incomplete: " + missing.map(name => labels[name] || name).join(", ") +
+          ". Install the missing component(s), then test the connection again.");
+      } else {
+        setMessage("Local engine ready · FFmpeg, Urdu transcription and subtitle rendering available. Model: " +
+          (health.whisper_model_size || "small") + " · Device: " + (health.whisper_device || "cpu") +
+          ". The first run may download the model locally.");
+      }
     } catch {
       setConnected(false);
       setMessage("Could not reach the local worker. Start it on this computer and allow the browser connection.");
