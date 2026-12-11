@@ -128,7 +128,7 @@ def start_processing(job_id: str, background: BackgroundTasks, options: ProcessO
     state = _state_path(job_id)
     if state.exists():
         current = json.loads(state.read_text(encoding="utf-8"))
-        if current.get("status") == "processing":
+        if current.get("status") in {"queued", "processing"}:
             raise HTTPException(status_code=409, detail="This job is already processing.")
     _write_state(job_id, {"job_id": job_id, "status": "queued", "progress": 1, "stage": "queued"})
     background.add_task(_run_job, job_id, options)
