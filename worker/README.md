@@ -39,6 +39,6 @@ For a dashboard hosted on Vercel, configure `AICLIPPING_ALLOWED_ORIGINS` on the 
 ## Current limitations
 - YouTube URL ingestion is intentionally disabled. Use a local file you own or are authorized to edit.
 - Highlight selection is a first-pass heuristic (scene boundaries, speech density and a small Urdu hook-word list), not a trained semantic highlight model.
-- Center-cropping to 9:16 can trim edge content, including source banners/logos. Review outputs before publishing.
+- 9:16 rendering uses a blurred background with the complete original frame centered in front to help retain source banners/logos. Review outputs before publishing.
 - Subtitle shaping depends on FFmpeg's libass/FriBidi support and installed Urdu fonts. If glyphs are disconnected or missing, install a suitable Urdu font and verify the local FFmpeg build.
 - The API currently runs one processing task per worker process; do not use it as a multi-user public service.
