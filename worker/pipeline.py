@@ -26,6 +26,25 @@ def _score_candidate(scene: dict[str, float], transcript: list[dict[str, Any]]) 
     return round(score, 3), reason
 
 
+def _srt_stamp(seconds: float) -> str:
+    millis = max(0, round(seconds * 1000))
+    hours, remainder = divmod(millis, 3_600_000)
+    minutes, remainder = divmod(remainder, 60_000)
+    secs, ms = divmod(remainder, 1000)
+    return f"{hours:02}:{minutes:02}:{secs:02},{ms:03}"
+
+
+def _write_clip_srt(segments: list[dict[str, Any]], start: float, end: float, output: Path) -> None:
+    rows = []
+    for segment in segments:
+        left, right = max(start, segment["start"]), min(end, segment["end"])
+        if right > left:
+            rows.append((left - start, right - start, segment["text"]))
+    with output.open("w", encoding="utf-8-sig") as handle:
+        for index, (left, right, text) in enumerate(rows, 1):
+            handle.write(f"{index}\\n{_srt_stamp(left)} --> {_srt_stamp(right)}\\n{text}\\n\\n")
+
+
 def process_video(source: Path, job_dir: Path, max_clips: int = 5, min_seconds: int = 15, max_seconds: int = 75) -> dict[str, Any]:
     job_dir.mkdir(parents=True, exist_ok=True)
     analysis = analyze_video(source)
@@ -48,8 +67,9 @@ def process_video(source: Path, job_dir: Path, max_clips: int = 5, min_seconds: 
     for index, candidate in enumerate(candidates[:max_clips], 1):
         clip_name = f"clip_{index:02}.mp4"
         clip_path = job_dir / clip_name
-        render_vertical_clip(source, candidate["start"], candidate["end"], clip_path,
-                             Path(transcription["srt_path"]))
+        clip_srt = job_dir / f"clip_{index:02}.srt"
+        _write_clip_srt(transcript, candidate["start"], candidate["end"], clip_srt)
+        render_vertical_clip(source, candidate["start"], candidate["end"], clip_path, clip_srt)
         thumb_path = job_dir / f"clip_{index:02}_thumbnail.jpg"
         make_thumbnail(clip_path, min(3.0, candidate["duration"] / 3), thumb_path)
         outputs.append({
