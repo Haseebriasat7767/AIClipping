@@ -1,8 +1,6 @@
 from __future__ import annotations
 
 import json
-import re
-import traceback
 from pathlib import Path
 from typing import Any
 
@@ -42,7 +40,7 @@ def _write_clip_srt(segments: list[dict[str, Any]], start: float, end: float, ou
             rows.append((left - start, right - start, segment["text"]))
     with output.open("w", encoding="utf-8-sig") as handle:
         for index, (left, right, text) in enumerate(rows, 1):
-            handle.write(f"{index}\\n{_srt_stamp(left)} --> {_srt_stamp(right)}\\n{text}\\n\\n")
+            handle.write(f"{index}\n{_srt_stamp(left)} --> {_srt_stamp(right)}\n{text}\n\n")
 
 
 def process_video(source: Path, job_dir: Path, max_clips: int = 5, min_seconds: int = 15, max_seconds: int = 75) -> dict[str, Any]:
@@ -56,11 +54,22 @@ def process_video(source: Path, job_dir: Path, max_clips: int = 5, min_seconds: 
         duration = scene["duration"]
         if duration < min_seconds:
             continue
-        # Keep clips concise; very long scenes are trimmed to max_seconds.
-        end = min(scene["end"], scene["start"] + max_seconds)
-        adjusted = {**scene, "end": end, "duration": round(end - scene["start"], 3)}
-        score, reason = _score_candidate(adjusted, transcript)
-        candidates.append({**adjusted, "score": score, "reason": reason})
+        # Split long uninterrupted scenes into overlapping candidate windows.
+        window = min(max_seconds, duration)
+        stride = max(min_seconds, int(window * 0.65))
+        starts = [scene["start"]]
+        while starts[-1] + window < scene["end"] - 1:
+            next_start = starts[-1] + stride
+            if next_start + min_seconds > scene["end"]:
+                break
+            starts.append(next_start)
+        for clip_start in starts:
+            clip_end = min(scene["end"], clip_start + window)
+            adjusted = {"start": clip_start, "end": clip_end, "duration": round(clip_end - clip_start, 3)}
+            if adjusted["duration"] < min_seconds:
+                continue
+            score, reason = _score_candidate(adjusted, transcript)
+            candidates.append({**adjusted, "score": score, "reason": reason})
     candidates.sort(key=lambda item: item["score"], reverse=True)
 
     outputs = []
