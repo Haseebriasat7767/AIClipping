@@ -20,7 +20,7 @@ pip install -r requirements.txt
 uvicorn worker.main:app --host 127.0.0.1 --port 8765
 ```
 
-Health check: http://127.0.0.1:8765/health
+Health/readiness check: http://127.0.0.1:8765/health. It reports whether FFmpeg, FFprobe, the FFmpeg subtitles/libass filter, and Faster-Whisper are available, plus the configured local model size and device. A `ready: true` response means the required components were detected; it does not download or load the speech model.
 
 ## Pipeline
 1. Upload an authorized MP4, MOV, MKV or WebM file to `POST /jobs/upload`.
