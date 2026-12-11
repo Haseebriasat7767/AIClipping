@@ -40,5 +40,5 @@ For a dashboard hosted on Vercel, configure `AICLIPPING_ALLOWED_ORIGINS` on the 
 - YouTube URL ingestion is intentionally disabled. Use a local file you own or are authorized to edit.
 - Highlight selection is a first-pass heuristic (scene boundaries, speech density and a small Urdu hook-word list), not a trained semantic highlight model.
 - 9:16 rendering uses a blurred background with the complete original frame centered in front to help retain source banners/logos. Review outputs before publishing.
-- Subtitle shaping depends on FFmpeg's libass/FriBidi support and installed Urdu fonts. If glyphs are disconnected or missing, install a suitable Urdu font and verify the local FFmpeg build.
+- Subtitle shaping depends on FFmpeg's libass/FriBidi support and installed Urdu fonts. The worker health check reports whether the FFmpeg subtitles filter is present. If glyphs are disconnected or missing, install a suitable Urdu font and verify the local FFmpeg build.
 - The API currently runs one processing task per worker process; do not use it as a multi-user public service.
