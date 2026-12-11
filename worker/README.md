@@ -29,7 +29,7 @@ Health check: http://127.0.0.1:8765/health
 4. Fetch JSON results from `GET /jobs/{job_id}/result`.
 5. Download clips and thumbnails from `GET /jobs/{job_id}/files/{filename}`.
 
-The worker uses PySceneDetect for scene boundaries, Faster-Whisper for local Urdu transcription, a transparent heuristic to rank candidate scenes, and FFmpeg for vertical MP4 rendering and subtitle burn-in. The first transcription run downloads the selected open-source model; subsequent runs use the local cache. No external AI inference API is called.
+The worker uses PySceneDetect for scene boundaries, Faster-Whisper for local Urdu transcription, a streaming FFmpeg audio-energy pass, a transparent heuristic to rank candidate scenes, and FFmpeg for vertical MP4 rendering and subtitle burn-in. The first transcription run downloads the selected open-source model; subsequent runs use the local cache. No external AI inference API is called.
 
 ## Dashboard
 The Next.js dashboard is in `web/`. Run it locally with `cd web && npm install && npm run dev`. It connects to the local worker at `http://127.0.0.1:8765`.
