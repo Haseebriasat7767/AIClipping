@@ -3,6 +3,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
+from worker.analysis import _metadata_from_probe
 from worker.audio import audio_energy_score
 from worker.pipeline import _write_clip_srt
 from worker.transcription import _stamp
@@ -32,3 +33,20 @@ def test_audio_energy_score_prefers_audible_moments():
     lively = [{"start": 0.0, "end": 1.0, "rms": 0.35}]
     assert audio_energy_score(0, 1, lively) > audio_energy_score(0, 1, quiet)
     assert audio_energy_score(2, 3, quiet) == 0.0
+
+def test_probe_metadata_requires_a_video_stream():
+    try:
+        _metadata_from_probe({"format": {"duration": "10"}, "streams": [{"codec_type": "audio"}]})
+    except ValueError as exc:
+        assert "video stream" in str(exc)
+    else:
+        raise AssertionError("Audio-only input should be rejected as a video")
+
+
+def test_probe_metadata_reports_silent_video():
+    metadata = _metadata_from_probe({
+        "format": {"duration": "12.5"},
+        "streams": [{"codec_type": "video", "width": 1920, "height": 1080}],
+    })
+    assert metadata["duration_seconds"] == 12.5
+    assert metadata["has_audio"] is False
