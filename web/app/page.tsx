@@ -29,8 +29,11 @@ export default function Home() {
     try {
       const response = await fetch(`${worker}/health`);
       if (!response.ok) throw new Error("Worker unavailable");
+      const health = await response.json();
       setConnected(true);
-      setMessage("Local worker connected");
+      setMessage(health.subtitle_filter_available
+        ? "Local worker connected · Urdu subtitle rendering available"
+        : "Worker connected, but this FFmpeg build may lack the subtitles/libass filter. Install an FFmpeg build with libass for burned-in Urdu captions.");
     } catch {
       setConnected(false);
       setMessage("Could not reach the local worker. Start it on this computer and allow the browser connection.");
