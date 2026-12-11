@@ -66,11 +66,18 @@ def _run_job(job_id: str, options: ProcessOptions) -> None:
     try:
         _write_state(job_id, {"job_id": job_id, "status": "processing", "progress": 5, "stage": "analysis"})
         source = _source_for(job_id)
+        def update_progress(progress: int, stage: str) -> None:
+            _write_state(job_id, {
+                "job_id": job_id, "status": "processing",
+                "progress": progress, "stage": stage,
+            })
+
         result = process_video(
             source, OUTPUTS / job_id,
             max_clips=max(1, min(options.max_clips, 20)),
             min_seconds=max(5, min(options.min_seconds, 180)),
             max_seconds=max(10, min(options.max_seconds, 180)),
+            progress_callback=update_progress,
         )
         _write_state(job_id, {"job_id": job_id, "status": "completed", "progress": 100, "stage": "complete", "result": result})
     except Exception as exc:
