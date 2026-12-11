@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import importlib.util
 import json
 import os
 import shutil
@@ -97,12 +98,25 @@ def health():
             subtitle_filter_available = filters.returncode == 0 and " subtitles " in filters.stdout
         except Exception:
             subtitle_filter_available = False
+    ffprobe_available = shutil.which("ffprobe") is not None
+    whisper_available = importlib.util.find_spec("faster_whisper") is not None
+    checks = {
+        "ffmpeg": ffmpeg is not None,
+        "ffprobe": ffprobe_available,
+        "subtitle_filter": subtitle_filter_available,
+        "faster_whisper": whisper_available,
+    }
     return {
-        "status": "ok",
+        "status": "ok" if all(checks.values()) else "needs_setup",
+        "ready": all(checks.values()),
         "worker": "local",
-        "ffmpeg_available": ffmpeg is not None,
-        "ffprobe_available": shutil.which("ffprobe") is not None,
-        "subtitle_filter_available": subtitle_filter_available,
+        "checks": checks,
+        "ffmpeg_available": checks["ffmpeg"],
+        "ffprobe_available": checks["ffprobe"],
+        "subtitle_filter_available": checks["subtitle_filter"],
+        "faster_whisper_available": checks["faster_whisper"],
+        "whisper_model_size": os.getenv("WHISPER_MODEL_SIZE", "small"),
+        "whisper_device": os.getenv("WHISPER_DEVICE", "cpu"),
     }
 
 
