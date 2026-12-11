@@ -63,5 +63,5 @@ def analyze_video(path: Path) -> dict[str, Any]:
         "scene_count": len(scenes),
         "scenes": scenes,
         "candidate_highlights": candidates,
-        "analysis_note": "Baseline visual scene analysis only; semantic highlight scoring and Urdu transcription are not yet implemented.",
+        "analysis_note": "Scene detection only; downstream pipeline adds Urdu transcription and heuristic highlight ranking.",
     }
