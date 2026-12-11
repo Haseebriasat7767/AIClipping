@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from worker.analysis import analyze_video
+from worker.audio import analyze_audio_energy, audio_energy_score
 from worker.render import make_thumbnail, render_vertical_clip
 from worker.transcription import transcribe_urdu
 
@@ -13,15 +14,16 @@ from worker.transcription import transcribe_urdu
 HOOK_TERMS = ("کیوں", "کیسے", "کیا", "نہیں", "محبت", "قتل", "راز", "سچ", "دھوکہ", "قسم", "واپس", "انتظار", "کیونکہ")
 
 
-def _score_candidate(scene: dict[str, float], transcript: list[dict[str, Any]]) -> tuple[float, str]:
+def _score_candidate(scene: dict[str, float], transcript: list[dict[str, Any]], audio_windows: list[dict[str, Any]]) -> tuple[float, str]:
     start, end = scene["start"], scene["end"]
     text = " ".join(s["text"] for s in transcript if s["start"] < end and s["end"] > start)
     words = text.split()
     hook_hits = sum(text.count(term) for term in HOOK_TERMS)
     speech_density = min(len(words) / max(scene["duration"], 1), 3.0)
     duration_fit = 1.0 if 15 <= scene["duration"] <= 75 else 0.55
-    score = duration_fit * 2 + min(speech_density, 2) + min(hook_hits, 4) * 0.6
-    reason = "Urdu dialogue density and locally detected hook words" if text else "Visual scene boundary and duration only"
+    energy = audio_energy_score(start, end, audio_windows)
+    score = duration_fit * 2 + min(speech_density, 2) + min(hook_hits, 4) * 0.6 + energy
+    reason = "Urdu dialogue, hook words and audio-energy signals" if text else "Visual scene and audio-energy signals"
     return round(score, 3), reason
 
 
@@ -53,6 +55,7 @@ def process_video(source: Path, job_dir: Path, max_clips: int = 5, min_seconds: 
         device=os.getenv("WHISPER_DEVICE", "cpu"),
     )
     transcript = transcription["segments"]
+    audio_windows = analyze_audio_energy(source)
 
     candidates = []
     scenes = analysis["scenes"]
@@ -83,7 +86,7 @@ def process_video(source: Path, job_dir: Path, max_clips: int = 5, min_seconds: 
             adjusted = {"start": clip_start, "end": clip_end, "duration": round(clip_end - clip_start, 3)}
             if adjusted["duration"] < min_seconds:
                 continue
-            score, reason = _score_candidate(adjusted, transcript)
+            score, reason = _score_candidate(adjusted, transcript, audio_windows)
             candidates.append({**adjusted, "score": score, "reason": reason})
     candidates.sort(key=lambda item: item["score"], reverse=True)
 
@@ -119,7 +122,7 @@ def process_video(source: Path, job_dir: Path, max_clips: int = 5, min_seconds: 
         "clips": outputs,
         "notes": [
             "All processing ran locally with open-source tools; no external AI inference API was called.",
-            "Highlight ranking is a heuristic baseline using scene boundaries, Urdu speech density and a small hook-word list.",
+            "Highlight ranking is a local heuristic using scene boundaries, Urdu speech density, Urdu hook words and audio energy; it is not a trained semantic model.",
             "Vertical center-cropping may trim edge content or source branding; review each preview before publishing.",
         ],
     }
