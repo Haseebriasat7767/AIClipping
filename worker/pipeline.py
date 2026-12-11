@@ -48,7 +48,10 @@ def process_video(source: Path, job_dir: Path, max_clips: int = 5, min_seconds: 
     job_dir.mkdir(parents=True, exist_ok=True)
     analysis = analyze_video(source)
     transcription = transcribe_urdu(
-        source, job_dir / "transcript",\n        model_size=os.getenv("WHISPER_MODEL_SIZE", "small"),\n        device=os.getenv("WHISPER_DEVICE", "cpu"),\n    )
+        source, job_dir / "transcript",
+        model_size=os.getenv("WHISPER_MODEL_SIZE", "small"),
+        device=os.getenv("WHISPER_DEVICE", "cpu"),
+    )
     transcript = transcription["segments"]
 
     candidates = []
