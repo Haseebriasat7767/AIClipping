@@ -20,15 +20,29 @@ def render_vertical_clip(
     if start < 0 or end <= start:
         raise ValueError("Clip end must be greater than clip start.")
     output.parent.mkdir(parents=True, exist_ok=True)
-    # Center crop keeps the original source picture/branding; no new logo or episode label is added.
-    filters = [f"scale={width}:{height}:force_original_aspect_ratio=increase", f"crop={width}:{height}"]
+
+    # Blurred background fills 9:16 while the complete original frame remains visible in front.
+    # This is safer for preserving source banners/logos than cropping a landscape episode.
+    video_filter = (
+        f"[0:v]split=2[bg][fg];"
+        f"[bg]scale={width}:{height}:force_original_aspect_ratio=increase,"
+        f"crop={width}:{height},boxblur=24:12[blur];"
+        f"[fg]scale={width}:{height}:force_original_aspect_ratio=decrease[fit];"
+        f"[blur][fit]overlay=(W-w)/2:(H-h)/2"
+    )
     if subtitles and subtitles.exists():
         escaped = str(subtitles.resolve()).replace("\\", "/").replace(":", "\\:").replace("'", "\\'")
-        filters.append(f"subtitles='{escaped}':force_style='FontSize=42,Outline=3,Shadow=1,Alignment=2,MarginV=120'")
+        video_filter += (
+            f",subtitles='{escaped}':"
+            "force_style='FontSize=42,Outline=3,Shadow=1,Alignment=2,MarginV=120'"
+        )
+    video_filter += "[vout]"
+
     command = [
         "ffmpeg", "-y", "-ss", str(start), "-i", str(source), "-t", str(end-start),
-        "-vf", ",".join(filters), "-c:v", "libx264", "-preset", "veryfast",
-        "-crf", "21", "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", str(output),
+        "-filter_complex", video_filter, "-map", "[vout]", "-map", "0:a?",
+        "-c:v", "libx264", "-preset", "veryfast", "-crf", "21",
+        "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", str(output),
     ]
     _run(command)
     return output
