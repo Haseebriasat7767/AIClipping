@@ -1,3 +1,8 @@
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
 from worker.pipeline import _write_clip_srt
 from worker.transcription import _stamp
 
