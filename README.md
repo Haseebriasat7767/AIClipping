@@ -27,7 +27,7 @@ See [worker setup and API details](worker/README.md).
 - Heuristic highlight ranking combines scene boundaries, Urdu speech density, hook words and audio energy; it is an initial baseline, not a trained semantic model.
 - Vertical MP4 rendering, subtitle burn-in and source-frame thumbnails: implemented.
 - Next.js dashboard: initial functional UI implemented.
-- Automated CI: configured; actual GitHub Actions results must be checked before calling the build verified.
+- Automated CI: Python tests and Next.js production build have passed in GitHub Actions.
 - YouTube URL ingestion: disabled pending a rights-compliant workflow.
 - Vercel deployment: intentionally deferred until the repository is tested and the local processing workflow is validated.
 
