@@ -50,3 +50,14 @@ def test_probe_metadata_reports_silent_video():
     })
     assert metadata["duration_seconds"] == 12.5
     assert metadata["has_audio"] is False
+
+
+def test_ffmpeg_subtitle_path_escapes_filter_special_characters(tmp_path):
+    from worker.render import _escape_filter_path
+
+    path = tmp_path / "episode's, [final].srt"
+    escaped = _escape_filter_path(path)
+    assert "\\'" in escaped
+    assert "\\," in escaped
+    assert "\\[" in escaped
+    assert "\\]" in escaped
