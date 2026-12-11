@@ -1,29 +1,35 @@
 # AIClipping
 
-Automatic drama/video clipping with locally-run Python processing.
+A local-first video clipping studio: identify promising moments in authorized long-form videos, transcribe Urdu speech locally, and render vertical clips with Urdu subtitles.
 
-## Product direction
-- Paste a YouTube URL only for content the user owns or is authorized to download, or upload an authorized local video.
-- Analyze scenes locally with Python/OpenCV/PySceneDetect and audio features.
-- Generate candidate highlights automatically; preserve complete dialogue where possible.
-- Transcribe speech locally with Faster-Whisper and render Urdu subtitles (RTL).
-- Export vertical 9:16 MP4 clips with source branding/logo where present and legally permitted.
-- No Gemini, OpenAI, Claude, or paid AI inference APIs.
+## Architecture
+- `web/`: Next.js dashboard (can later be hosted on Vercel).
+- `worker/`: Python FastAPI worker running on the user's own computer.
+- FFmpeg + PySceneDetect: local media inspection, scene detection and rendering.
+- Faster-Whisper: local Urdu transcription; no hosted AI inference API.
+- Local filesystem: source videos, job state, subtitles, clips and thumbnails.
 
-## Important deployment architecture
-Vercel will host the web interface and lightweight API/control plane. It is not the long-running local AI worker. Full-episode video analysis, model inference, and FFmpeg rendering should run in the user's own computer using the Python worker in worker/. The web app will communicate with that worker only when the user explicitly connects it. This avoids pretending that a serverless Vercel Function is a persistent GPU/CPU workstation.
+**Important:** Vercel is not the video-processing engine. Standard serverless functions are not appropriate for long video uploads, local model inference or multi-minute rendering. The dashboard can be deployed separately after the repository is completed and tested, while processing remains on the user's computer.
 
-Vercel Functions have request-duration, memory, bundle, and request-body limits. Large video uploads and long processing jobs should not be sent through a normal function request. See:
-- https://vercel.com/docs/functions/limitations
-- https://vercel.com/docs/functions/runtimes/python
+## Quick start
+1. Install Python 3.12 and FFmpeg/ffprobe.
+2. From the repository root, create a virtual environment and run `pip install -r requirements.txt`.
+3. Start the worker: `uvicorn worker.main:app --host 127.0.0.1 --port 8765`.
+4. In another terminal: `cd web && npm install && npm run dev`.
+5. Open the dashboard shown by Next.js and upload a video you own or are authorized to edit.
 
-## Current status
-Repository initialized. Implementation will be added in staged, testable commits. No deployment has been performed.
+See [worker setup and API details](worker/README.md).
 
-## Rights and platform access
-The app must not bypass DRM, private video restrictions, or platform access controls. YouTube URL ingestion must be used only where downloading/processing is authorized and technically permitted. A local file upload is the fallback.
+## Current implementation status
+- Local upload API and job status: implemented.
+- Local scene detection: implemented.
+- Local Urdu transcription and SRT generation: implemented.
+- Heuristic highlight ranking: implemented as an initial baseline, not a trained semantic model.
+- Vertical MP4 rendering, subtitle burn-in and source-frame thumbnails: implemented.
+- Next.js dashboard: initial functional UI implemented.
+- Automated CI: configured; actual GitHub Actions results must be checked before calling the build verified.
+- YouTube URL ingestion: disabled pending a rights-compliant workflow.
+- Vercel deployment: intentionally deferred until the repository is tested and the local processing workflow is validated.
 
-## Planned components
-- web/: Next.js dashboard, project form, job status, clip preview.
-- worker/: local FastAPI service, video analysis, transcription, subtitle rendering, FFmpeg export.
-- docs/: setup, architecture, testing, deployment notes.
+## Content rights
+Only process videos you own or have explicit permission to download, edit and publish. This project does not bypass DRM, private-video restrictions or access controls.
