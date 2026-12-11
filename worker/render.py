@@ -11,6 +11,14 @@ def _run(command: list[str]) -> None:
         raise RuntimeError((result.stderr or "FFmpeg failed")[-4000:])
 
 
+def _escape_filter_path(path: Path) -> str:
+    """Escape a filesystem path for use inside a quoted FFmpeg filter option."""
+    value = str(path.resolve()).replace("\\", "\\\\")
+    for char in (":", "'", ",", "[", "]"):
+        value = value.replace(char, "\\" + char)
+    return value
+
+
 def render_vertical_clip(
     source: Path, start: float, end: float, output: Path,
     subtitles: Path | None = None, width: int = 1080, height: int = 1920,
@@ -31,7 +39,7 @@ def render_vertical_clip(
         f"[blur][fit]overlay=(W-w)/2:(H-h)/2"
     )
     if subtitles and subtitles.exists():
-        escaped = str(subtitles.resolve()).replace("\\", "/").replace(":", "\\:").replace("'", "\\'")
+        escaped = _escape_filter_path(subtitles)
         video_filter += (
             f",subtitles='{escaped}':"
             "force_style='FontSize=42,Outline=3,Shadow=1,Alignment=2,MarginV=120'"
